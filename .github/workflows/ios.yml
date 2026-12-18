@@ -71,9 +71,6 @@ jobs:
           (cd build/ipa && zip -qry "$GITHUB_WORKSPACE/artifacts/NodeDeck-unsigned.ipa" Payload)
           ls -lh artifacts/NodeDeck-unsigned.ipa
 
-      - name: Build simulator app and capture screenshots
-        run: bash tools/run_screenshots.sh
-
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
@@ -81,6 +78,10 @@ jobs:
           path: artifacts/NodeDeck-unsigned.ipa
           if-no-files-found: error
           retention-days: 30
+
+      - name: Build simulator app and capture screenshots
+        timeout-minutes: 20
+        run: bash tools/run_screenshots.sh
 
       - name: Upload screenshots
         if: always()
