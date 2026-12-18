@@ -1,0 +1,17 @@
+# 本地凭据与构建产物，绝不入库
+.nodedeck/
+.build/
+dist/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+__pycache__/
+*.pyc
+
+# iOS 构建产物（Xcode 工程由 xcodegen 从 ios/project.yml 生成）
+ios/build/
+ios/NodeDeck.xcodeproj/
+ios/DerivedData/
+artifacts/
+build/
+*.ipa
