@@ -35,6 +35,7 @@ struct ServiceDetailView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
+        .toolbar(.hidden, for: .navigationBar)
         .refreshable { await store.refreshAll() }
         .task(id: serviceID) { await loadLogs() }
         .confirmationDialog(

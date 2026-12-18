@@ -27,6 +27,7 @@ struct NodeDetailView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
+        .toolbar(.hidden, for: .navigationBar)
         .refreshable { await store.refreshAll() }
     }
 

@@ -20,12 +20,16 @@ struct RootView: View {
                     .toolbar(.hidden, for: .navigationBar)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                GlassTabBar(selected: tabBinding)
-                    .frame(maxWidth: 520)
-                    .padding(.horizontal, 18)
-                    .padding(.top, 4)
-                    .padding(.bottom, 6)
+                if path.isEmpty {
+                    GlassTabBar(selected: tabBinding)
+                        .frame(maxWidth: 520)
+                        .padding(.horizontal, 18)
+                        .padding(.top, 4)
+                        .padding(.bottom, 6)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
+            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: path.isEmpty)
         }
         .overlay(alignment: .top) {
             if let toast = store.toast {
@@ -118,7 +122,7 @@ struct GlassTabBar: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.title)
-                .accessibilityAddTraits(selected == item.id ? [.isSelected] : [])
+                .accessibilityAddTraits(selected == item.id ? AccessibilityTraits.isSelected : [])
             }
         }
         .padding(6)
