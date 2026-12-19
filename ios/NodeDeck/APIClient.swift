@@ -24,17 +24,21 @@ enum NodeDeckError: LocalizedError {
 }
 
 enum APIClient {
-    private static func session() -> URLSession {
+    private static func makeSession(request: TimeInterval, resource: TimeInterval) -> URLSession {
         let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 25
-        config.timeoutIntervalForResource = 40
+        config.timeoutIntervalForRequest = request
+        config.timeoutIntervalForResource = resource
         config.waitsForConnectivity = false
         config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         config.httpAdditionalHeaders = ["Accept": "application/json"]
         return URLSession(configuration: config)
     }
 
-    private static let sharedSession = session()
+    /// 轮询 / 查询：25 秒足够，超时尽快回落显示缓存数据。
+    private static let sharedSession = makeSession(request: 25, resource: 40)
+    /// 启停操作：服务端可能要等维护页生效 + 清 CDN + 停容器（如博客 stop 约 35 秒），
+    /// 给足 110 秒，避免服务端已成功而 App 端先超时报失败。
+    private static let actionSession = makeSession(request: 110, resource: 120)
 
     private static func friendlyTransport(_ error: Error) -> NodeDeckError {
         if let urlError = error as? URLError {
@@ -55,7 +59,7 @@ enum APIClient {
         return .transport(error.localizedDescription)
     }
 
-    private static func send<T: Codable>(_ type: T.Type, server: ServerConfig, path: String, method: String = "GET", body: [String: String]? = nil) async throws -> T {
+    private static func send<T: Codable>(_ type: T.Type, server: ServerConfig, path: String, method: String = "GET", body: [String: String]? = nil, slow: Bool = false) async throws -> T {
         guard let url = server.url(path) else { throw NodeDeckError.badURL }
         var request = URLRequest(url: url)
         request.httpMethod = method
@@ -67,7 +71,7 @@ enum APIClient {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await sharedSession.data(for: request)
+            (data, response) = try await (slow ? actionSession : sharedSession).data(for: request)
         } catch {
             throw friendlyTransport(error)
         }
@@ -102,7 +106,7 @@ enum APIClient {
 
     static func action(server: ServerConfig, serviceID: String, action: String) async throws -> ActionPayload {
         let encoded = serviceID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? serviceID
-        return try await send(ActionPayload.self, server: server, path: "/api/v1/services/\(encoded)/action", method: "POST", body: ["action": action])
+        return try await send(ActionPayload.self, server: server, path: "/api/v1/services/\(encoded)/action", method: "POST", body: ["action": action], slow: true)
     }
 
     static func logs(server: ServerConfig, serviceID: String, lines: Int = 160) async throws -> LogsPayload {
