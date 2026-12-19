@@ -203,7 +203,7 @@ struct SettingsView: View {
                 rows.append(("\(snap.server.name) Agent", "未连接"))
             }
         }
-        rows.append(("视觉材质", "Liquid Glass（原生玻璃 + 玻璃回退）"))
+        rows.append(("视觉材质", "Liquid Glass（iOS 26 原生玻璃，旧系统毛玻璃回退）"))
 
         return VStack(alignment: .leading, spacing: 12) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in

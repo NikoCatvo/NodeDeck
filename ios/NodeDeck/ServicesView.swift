@@ -187,8 +187,9 @@ struct ServicesView: View {
                 message: store.allServices.isEmpty ? "等待节点返回服务列表，或前往「设置」检查节点配置。" : "试试更换关键词，或清除筛选条件。"
             )
         } else {
-            ForEach(list) { group in
-                VStack(alignment: .leading, spacing: 8) {
+            // 懒加载：只为可见行创建玻璃卡片与上下文菜单，长列表滚动不再一次性渲染全部
+            LazyVStack(alignment: .leading, spacing: 8) {
+                ForEach(list) { group in
                     HStack(spacing: 6) {
                         Text(group.server.name)
                             .font(.subheadline.weight(.bold))
@@ -204,7 +205,7 @@ struct ServicesView: View {
                         }
                     }
                     .padding(.horizontal, 4)
-                    .padding(.top, 2)
+                    .padding(.top, 4)
                     ForEach(group.services) { svc in
                         NavigationLink(value: Route.service(serverID: group.server.id, serviceID: svc.id)) {
                             ServiceRow(server: group.server, service: svc)
@@ -214,6 +215,7 @@ struct ServicesView: View {
                     }
                 }
             }
+            .padding(.bottom, 4)
         }
     }
 

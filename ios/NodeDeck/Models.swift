@@ -213,7 +213,7 @@ struct ToastMessage: Identifiable, Equatable {
 
 // MARK: - 节点快照
 
-struct NodeSnapshot {
+struct NodeSnapshot: Equatable {
     var server: ServerConfig
     var overview: NodeOverview?
     var services: [ServiceInfo] = []

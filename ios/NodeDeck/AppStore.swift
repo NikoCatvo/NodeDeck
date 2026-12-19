@@ -225,11 +225,18 @@ final class AppStore {
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
-                await self.refreshAll()
+                // 后台轮询静默刷新：不翻转 isRefreshing，避免每 5 秒让顶栏/刷新按钮重绘一次
+                await self.refreshAll(silent: true)
                 let interval = max(2.0, self.refreshInterval)
                 try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
             }
         }
+    }
+
+    /// 回到前台时恢复轮询（若本来就在跑则不重复启动）
+    func resumePollingIfNeeded() {
+        guard autoRefresh, pollTask == nil else { return }
+        startPolling()
     }
 
     func stopPolling() {
@@ -238,10 +245,10 @@ final class AppStore {
     }
 
     // MARK: 刷新
-    func refreshAll() async {
+    func refreshAll(silent: Bool = false) async {
         if isRefreshing { return }
-        isRefreshing = true
-        defer { isRefreshing = false }
+        if !silent { isRefreshing = true }
+        defer { if !silent { isRefreshing = false } }
         let targets = activeServers
         let demo = forceDemo
         var results: [String: NodeResult] = [:]
@@ -279,7 +286,10 @@ final class AppStore {
                 snap.errorText = res.errorText ?? "未知错误"
                 snap.latencyMs = nil
             }
-            snapshots[server.id] = snap
+            // 数据未变化时不写回，避免整棵视图树无意义重绘（例如断网期间每 5 秒重复同一错误）
+            if snapshots[server.id] != snap {
+                snapshots[server.id] = snap
+            }
         }
         for id in snapshots.keys where !servers.contains(where: { $0.id == id && $0.enabled }) {
             snapshots.removeValue(forKey: id)

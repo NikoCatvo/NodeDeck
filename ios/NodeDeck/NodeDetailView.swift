@@ -181,11 +181,14 @@ struct NodeDetailView: View {
         } else if services.isEmpty {
             EmptyStateCard(icon: "shippingbox", title: "正在加载服务", message: "稍候片刻，或下拉刷新。")
         } else {
-            ForEach(services) { svc in
-                NavigationLink(value: Route.service(serverID: snap.server.id, serviceID: svc.id)) {
-                    ServiceRow(server: snap.server, service: svc)
+            // 懒加载服务行：避免一次性为全部服务生成玻璃材质
+            LazyVStack(spacing: 12) {
+                ForEach(services) { svc in
+                    NavigationLink(value: Route.service(serverID: snap.server.id, serviceID: svc.id)) {
+                        ServiceRow(server: snap.server, service: svc)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
 

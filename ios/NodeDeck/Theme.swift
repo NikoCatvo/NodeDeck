@@ -138,70 +138,26 @@ enum Fmt {
 
 // MARK: - Liquid Glass 材质画布
 
-/// 卡片/胶囊的玻璃底。iOS 26+ 使用系统 Liquid Glass（Xcode 26 / Swift 6.2 编译时启用），
-/// 旧系统回退到超薄材质 + 高光渐变 + 折射感色调叠加。
+/// 旧系统（iOS < 26）的玻璃回退底：超薄材质 + 单层高光渐变。
+/// iOS 26+ 走系统 `glassEffect`，不再用这个画布。
 struct GlassCanvas: View {
     var radius: CGFloat = 26
     var tint: Color? = nil
-    var interactive: Bool = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            nativeGlass
-        } else {
-            legacyGlass
-        }
-        #else
-        legacyGlass
-        #endif
-    }
-
-    #if compiler(>=6.2)
-    @available(iOS 26.0, *)
-    private var nativeGlass: some View {
-        Color.clear
-            .glassEffect(glassValue, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-    }
-
-    @available(iOS 26.0, *)
-    private var glassValue: Glass {
-        let tintColor = tint.map { $0.opacity(interactive ? 0.30 : 0.20) }
-        if interactive {
-            return Glass.regular.tint(tintColor).interactive()
-        }
-        return Glass.regular.tint(tintColor)
-    }
-    #endif
-
-    private var legacyGlass: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return shape
+        shape
             .fill(.ultraThinMaterial)
             .overlay {
                 shape.fill(
                     LinearGradient(
                         colors: [
-                            Color.white.opacity(scheme == .dark ? 0.13 : 0.46),
-                            Color.white.opacity(scheme == .dark ? 0.02 : 0.08),
-                            (tint ?? Color.clear).opacity(scheme == .dark ? 0.16 : 0.13)
+                            Color.white.opacity(scheme == .dark ? 0.10 : 0.38),
+                            (tint ?? Color.clear).opacity(scheme == .dark ? 0.14 : 0.10)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
-                    )
-                )
-            }
-            .overlay {
-                shape.fill(
-                    RadialGradient(
-                        colors: [
-                            (tint ?? Color.white).opacity(scheme == .dark ? 0.18 : 0.16),
-                            Color.clear
-                        ],
-                        center: .topTrailing,
-                        startRadius: 2,
-                        endRadius: 190
                     )
                 )
             }
@@ -216,46 +172,45 @@ struct GlassCardModifier: ViewModifier {
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            nativeGlass(content)
+        } else {
+            legacyGlass(content)
+        }
+        #else
+        legacyGlass(content)
+        #endif
+    }
+
+    #if compiler(>=6.2)
+    /// 原生 Liquid Glass：折射、边缘高光、环境阴影全部交给系统渲染。
+    /// 不再叠加任何仿制描边 / 顶部高光条 / 双层投影——那些层既会盖住原生质感，
+    /// 也会让每张卡片多出数次离屏合成。
+    @available(iOS 26.0, *)
+    private func nativeGlass(_ content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        content
+        var glass: Glass = .regular
+        if let tint {
+            glass = glass.tint(tint.opacity(interactive ? 0.22 : 0.10))
+        }
+        if interactive {
+            glass = glass.interactive()
+        }
+        return content.glassEffect(glass, in: shape)
+    }
+    #endif
+
+    private func legacyGlass(_ content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return content
             .background {
-                GlassCanvas(radius: radius, tint: tint, interactive: interactive)
+                GlassCanvas(radius: radius, tint: tint)
             }
             .overlay {
-                shape.strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(scheme == .dark ? 0.30 : 0.85),
-                            Color.white.opacity(scheme == .dark ? 0.05 : 0.18),
-                            (tint ?? Color.clear).opacity(scheme == .dark ? 0.30 : 0.28)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
-                )
+                shape.strokeBorder(Color.white.opacity(scheme == .dark ? 0.16 : 0.55), lineWidth: 0.8)
             }
-            .overlay(alignment: .topLeading) {
-                // 顶部高光条：模拟玻璃边缘的折射
-                Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(scheme == .dark ? 0.32 : 0.75),
-                                Color.white.opacity(0.0)
-                            ],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .frame(height: 1.2)
-                    .padding(.leading, radius * 0.7)
-                    .padding(.trailing, radius * 1.8)
-                    .padding(.top, 0.6)
-                    .allowsHitTesting(false)
-            }
-            .shadow(color: Color.black.opacity(scheme == .dark ? 0.38 : 0.10), radius: 18, x: 0, y: 10)
-            .shadow(color: (tint ?? Color.clear).opacity(scheme == .dark ? 0.22 : 0.14), radius: 22, x: 0, y: 6)
+            .shadow(color: Color.black.opacity(scheme == .dark ? 0.30 : 0.10), radius: 8, x: 0, y: 4)
     }
 }
 
@@ -272,42 +227,28 @@ struct AppBackground: View {
 
     var body: some View {
         let dark = scheme == .dark
+        // 直接在屏幕尺寸上绘制渐变，不再用数倍于屏幕的巨大图层做 position 布局：
+        // 一次光栅化后被玻璃采样，滚动时不重绘。
         ZStack {
-            (dark
-                ? Color(red: 0.035, green: 0.045, blue: 0.095)
-                : Color(red: 0.895, green: 0.925, blue: 0.988))
-            GeometryReader { geo in
-                let w = geo.size.width
-                let h = geo.size.height
-                // 左上：靛蓝主光
-                RadialGradient(
-                    colors: [NDColor.accent.opacity(dark ? 0.66 : 0.46), NDColor.accent.opacity(dark ? 0.20 : 0.12), Color.clear],
-                    center: .center, startRadius: 0, endRadius: w * 0.95
-                )
-                .frame(width: w * 1.9, height: w * 1.9)
-                .position(x: w * 0.08, y: h * 0.05)
-                // 右上：青色
-                RadialGradient(
-                    colors: [NDColor.cyan.opacity(dark ? 0.36 : 0.34), Color.clear],
-                    center: .center, startRadius: 0, endRadius: w * 0.80
-                )
-                .frame(width: w * 1.6, height: w * 1.6)
-                .position(x: w * 0.97, y: h * 0.20)
-                // 左下：紫罗兰
-                RadialGradient(
-                    colors: [NDColor.violet.opacity(dark ? 0.48 : 0.36), Color.clear],
-                    center: .center, startRadius: 0, endRadius: w * 0.95
-                )
-                .frame(width: w * 1.9, height: w * 1.9)
-                .position(x: w * 0.12, y: h * 0.74)
-                // 右下：粉色
-                RadialGradient(
-                    colors: [NDColor.pink.opacity(dark ? 0.22 : 0.22), Color.clear],
-                    center: .center, startRadius: 0, endRadius: w * 0.72
-                )
-                .frame(width: w * 1.45, height: w * 1.45)
-                .position(x: w * 0.94, y: h * 0.96)
-            }
+            LinearGradient(
+                colors: dark
+                    ? [Color(red: 0.055, green: 0.075, blue: 0.16), Color(red: 0.025, green: 0.035, blue: 0.085)]
+                    : [Color(red: 0.90, green: 0.94, blue: 1.00), Color(red: 0.95, green: 0.94, blue: 0.99)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            RadialGradient(
+                colors: [NDColor.accent.opacity(dark ? 0.55 : 0.36), Color.clear],
+                center: .topLeading, startRadius: 0, endRadius: 420
+            )
+            RadialGradient(
+                colors: [NDColor.cyan.opacity(dark ? 0.26 : 0.22), Color.clear],
+                center: UnitPoint(x: 0.92, y: 0.22), startRadius: 0, endRadius: 300
+            )
+            RadialGradient(
+                colors: [NDColor.violet.opacity(dark ? 0.40 : 0.28), Color.clear],
+                center: .bottomTrailing, startRadius: 0, endRadius: 400
+            )
         }
         .ignoresSafeArea()
     }

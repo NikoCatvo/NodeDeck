@@ -14,7 +14,6 @@ struct StatusDot: View {
             Circle()
                 .fill(status.color)
                 .frame(width: size, height: size)
-                .shadow(color: status.color.opacity(0.75), radius: size * 0.5, x: 0, y: 0)
         }
         .frame(width: size * 2.1, height: size * 2.1)
     }
@@ -48,7 +47,6 @@ struct OnlinePill: View {
             Circle()
                 .fill(isDemo ? NDColor.violet : (online ? NDColor.green : NDColor.red))
                 .frame(width: 6, height: 6)
-                .shadow(color: (online ? NDColor.green : NDColor.red).opacity(online ? 0.8 : 0), radius: 3)
             Text(isDemo ? "演示" : (online ? "在线" : "离线"))
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(isDemo ? NDColor.violet : (online ? NDColor.green : NDColor.red))
@@ -95,23 +93,15 @@ struct MetricBar: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.primary.opacity(0.10))
                     Capsule()
-                        .fill(LinearGradient(colors: [tint.opacity(0.60), tint], startPoint: .leading, endPoint: .trailing))
-                        .frame(width: max(6, geo.size.width * v / 100))
-                        .overlay {
-                            Capsule().fill(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.45), Color.clear],
-                                    startPoint: .top,
-                                    endPoint: .center
-                                )
-                            )
-                        }
-                        .shadow(color: tint.opacity(0.45), radius: 4, x: 0, y: 1)
+                        .fill(LinearGradient(colors: [tint.opacity(0.65), tint], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: max(6, geo.size.width))
+                        // 只做 transform（scaleEffect），不驱动 width 布局，也不带投影
+                        .scaleEffect(x: max(0.03, v / 100), anchor: .leading)
                 }
             }
             .frame(height: 7)
         }
-        .animation(.easeInOut(duration: 0.5), value: v)
+        .animation(.easeOut(duration: 0.25), value: v)
     }
 }
 
@@ -138,7 +128,6 @@ struct RingGauge: View {
                     style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
-                .shadow(color: tint.opacity(0.5), radius: 4, x: 0, y: 0)
             VStack(spacing: 1) {
                 Text(title)
                     .font(.system(size: size * 0.23, weight: .bold, design: .rounded))
@@ -154,7 +143,7 @@ struct RingGauge: View {
             .padding(.horizontal, size * 0.14)
         }
         .frame(width: size, height: size)
-        .animation(.easeInOut(duration: 0.5), value: v)
+        .animation(.easeOut(duration: 0.3), value: v)
     }
 }
 
