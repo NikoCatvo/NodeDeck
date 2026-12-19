@@ -128,7 +128,7 @@ launch_and_shoot() {
     run_timeout 30 xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
     sleep 2
     launch_ok=1
-    out="$(run_timeout 60 xcrun simctl launch "$udid" "$BUNDLE_ID" "${args[@]}" 2>&1)" || launch_ok=0
+    out="$(run_timeout 120 xcrun simctl launch "$udid" "$BUNDLE_ID" "${args[@]}" 2>&1)" || launch_ok=0
     if [ "$launch_ok" = "0" ]; then
       log "    launch failed (attempt $attempt): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"
       sleep 4
@@ -143,13 +143,25 @@ launch_and_shoot() {
       sleep 3
       continue
     fi
-    rm -f "$OUT/$name.png"
-    if run_timeout 60 xcrun simctl io "$udid" screenshot "$OUT/$name.png" >/dev/null 2>&1 && [ -s "$OUT/$name.png" ]; then
-      log "    saved $(wc -c < "$OUT/$name.png" | tr -d ' ') bytes (attempt $attempt)"
+    local shot_try blank_rc
+    for shot_try in 1 2 3; do
+      rm -f "$OUT/$name.png"
+      if ! run_timeout 60 xcrun simctl io "$udid" screenshot "$OUT/$name.png" >/dev/null 2>&1 || [ ! -s "$OUT/$name.png" ]; then
+        log "    screenshot failed (attempt $attempt.$shot_try), retrying"
+        sleep 4
+        continue
+      fi
+      blank_rc=0
+      python3 "$ROOT/tools/is_blank_shot.py" "$OUT/$name.png" >/dev/null 2>&1 || blank_rc=$?
+      if [ "$blank_rc" = "0" ]; then
+        log "    screenshot still looks like launch/blank screen (attempt $attempt.$shot_try), waiting"
+        sleep 6
+        continue
+      fi
+      log "    saved $(wc -c < "$OUT/$name.png" | tr -d ' ') bytes (attempt $attempt.$shot_try)"
       return 0
-    fi
-    log "    screenshot failed (attempt $attempt), retrying"
-    sleep 3
+    done
+    log "    screenshots stayed blank on attempt $attempt, relaunching"
   done
   log "    !! giving up on $name after 4 attempts"
   return 1
@@ -172,7 +184,7 @@ shoot() {
   sleep 3
   # 预热一次：把模拟器首次启动 App 的慢路径提前吃掉，后续每次启动都会快很多
   log "  warm-up launch"
-  run_timeout 150 xcrun simctl launch "$udid" "$BUNDLE_ID" -ndDemo 1 -ndAutoRefresh 0 -ndScreen overview >/dev/null 2>&1 || true
+  run_timeout 180 xcrun simctl launch "$udid" "$BUNDLE_ID" -ndDemo 1 -ndAutoRefresh 0 -ndScreen overview >/dev/null 2>&1 || true
   sleep 6
   run_timeout 30 xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
   sleep 2
