@@ -190,8 +190,9 @@ struct ServiceDetailView: View {
                     MetricBar(
                         label: "CPU",
                         value: min(100, max(0, cpu)),
-                        detail: String(format: "单次采样 %.2f%%", cpu),
-                        tint: NDColor.accent
+                        detail: "单次采样",
+                        tint: NDColor.accent,
+                        valueText: String(format: "%.2f%%", cpu)
                     )
                 }
                 if let mem = svc.memMb {
@@ -409,10 +410,20 @@ struct ServiceDetailView: View {
     }
 
     private func loadLogs() async {
-        guard let svc = store.service(serverID: serverID, serviceID: serviceID) else { return }
         guard !logsLoading else { return }
         logsLoading = true
         logsError = nil
+        // 详情页可能在首帧刷新完成前就打开：短暂等待服务数据就绪
+        var target: ServiceInfo?
+        for _ in 0..<24 {
+            target = store.service(serverID: serverID, serviceID: serviceID)
+            if target != nil { break }
+            try? await Task.sleep(nanoseconds: 150_000_000)
+        }
+        guard let svc = target else {
+            logsLoading = false
+            return
+        }
         let result = await store.fetchLogs(serverID: serverID, service: svc, lines: 160)
         switch result {
         case .success(let text):

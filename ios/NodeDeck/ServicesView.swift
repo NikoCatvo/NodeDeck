@@ -32,7 +32,7 @@ struct ServiceRow: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(st.color)
                 if st == .running, let cpu = svc.cpu {
-                    Text("CPU \(String(format: "%.1f%%", cpu))")
+                    Text("CPU \(String(format: "%.2f%%", cpu))")
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
                 } else if st == .running, let mem = svc.memMb {

@@ -69,6 +69,7 @@ struct MetricBar: View {
     let value: Double // 0...100
     var detail: String? = nil
     var tint: Color = NDColor.accent
+    var valueText: String? = nil
 
     var body: some View {
         let v = min(max(value, 0), 100)
@@ -85,7 +86,7 @@ struct MetricBar: View {
                         .minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 4)
-                Text(Fmt.percent(v))
+                Text(valueText ?? Fmt.percent(v))
                     .font(.caption.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(.primary)
