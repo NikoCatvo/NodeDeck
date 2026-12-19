@@ -47,6 +47,8 @@ enum DemoData {
             svc("docker:waline", kind: "docker", name: "waline", title: "Waline 评论", desc: "博客评论系统 · 127.0.0.1:8360",
                 cpu: jitter(t, 11, 0.45, 0.25), mem: jitter(t, 12, 58.0, 3.0), limit: 256, pid: 2184, uptime: intUptime(t, 262020),
                 ports: ["127.0.0.1:8360->8360/tcp"], image: "waline-patched:latest"),
+            svc("systemd:catvo-blog.service", kind: "systemd", name: "catvo-blog.service", title: "博客（catvo.net）", desc: "catvo.net / ovoblog.net · 停止即切维护页 503，启停后台与评论容器",
+                detail: "active (exited)", cpu: 0, mem: jitter(t, 32, 1.5, 0.2), pid: 1210, uptime: intUptime(t, 262000)),
             svc("docker:zipline", kind: "docker", name: "zipline", title: "Zipline 图床", desc: "image / up.catvo.net 图片托管 · 3010",
                 cpu: jitter(t, 13, 0.04, 0.04), mem: jitter(t, 14, 6.7, 0.6), limit: 560, pid: 2186, uptime: intUptime(t, 262020),
                 ports: ["127.0.0.1:3010->3000/tcp"], image: "ghcr.io/diced/zipline:latest"),

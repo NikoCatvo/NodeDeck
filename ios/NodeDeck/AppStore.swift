@@ -203,6 +203,8 @@ final class AppStore {
         if value("-ndDemo") == "1" { forceDemo = true }
         if value("-ndAutoRefresh") == "0" { autoRefresh = false }
         switch value("-ndScreen") ?? "" {
+        case "sites":
+            tab = .sites
         case "services":
             tab = .services
         case "settings":

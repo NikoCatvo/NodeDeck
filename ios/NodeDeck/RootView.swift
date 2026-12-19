@@ -48,6 +48,8 @@ struct RootView: View {
         switch store.tab {
         case .overview:
             OverviewView()
+        case .sites:
+            SitesView()
         case .services:
             ServicesView()
         case .settings:
@@ -90,6 +92,7 @@ struct GlassTabBar: View {
 
     private let items: [Item] = [
         Item(id: .overview, title: "总览", icon: "square.grid.2x2.fill"),
+        Item(id: .sites, title: "站点", icon: "globe"),
         Item(id: .services, title: "服务", icon: "list.bullet.rectangle.fill"),
         Item(id: .settings, title: "设置", icon: "gearshape.fill"),
     ]

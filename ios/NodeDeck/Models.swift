@@ -188,7 +188,7 @@ enum Route: Hashable {
 }
 
 enum AppTab: Hashable {
-    case overview, services, settings
+    case overview, sites, services, settings
 }
 
 enum AppearanceMode: String, CaseIterable, Identifiable, Codable {
