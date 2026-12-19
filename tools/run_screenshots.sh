@@ -135,7 +135,7 @@ launch_and_shoot() {
       continue
     fi
     # 冷启动在 CI runner 上可能偏慢：多等几秒，确保首帧与演示数据都已渲染完成
-    sleep 8
+    sleep 10
     rc=0
     app_running "$udid" || rc=$?
     if [ "$rc" = "1" ]; then
@@ -144,7 +144,7 @@ launch_and_shoot() {
       continue
     fi
     local shot_try blank_rc
-    for shot_try in 1 2 3; do
+    for shot_try in 1 2 3 4 5; do
       rm -f "$OUT/$name.png"
       if ! run_timeout 60 xcrun simctl io "$udid" screenshot "$OUT/$name.png" >/dev/null 2>&1 || [ ! -s "$OUT/$name.png" ]; then
         log "    screenshot failed (attempt $attempt.$shot_try), retrying"

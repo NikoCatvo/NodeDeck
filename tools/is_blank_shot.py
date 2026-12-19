@@ -40,7 +40,11 @@ def is_blank(png, threshold=12.0):
         px = data[offset:]
         vals = []
         ah = abs(h)
-        for y in range(0, ah, max(1, ah // 40)):
+        # 跳过顶部状态栏与底部手势条区域，只看内容区
+        y0 = int(ah * 0.08)
+        y1 = int(ah * 0.95)
+        ystep = max(1, (y1 - y0) // 36)
+        for y in range(y0, y1, ystep):
             base = y * row
             for x in range(0, w, max(1, w // 40)):
                 i = base + x * step

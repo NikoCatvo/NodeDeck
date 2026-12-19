@@ -38,6 +38,7 @@ NodeDeck/
 │   ├── make_prefill.py       # 构建时从 CI Secrets 注入节点地址与令牌
 │   ├── make_icon.py          # 生成 1024 应用图标
 │   ├── pick_simulators.py    # 挑选截图用模拟器
+│   ├── is_blank_shot.py      # 检测截图是否还是启动屏/纯色，触发重拍
 │   └── run_screenshots.sh    # 模拟器编译 + 多尺寸/深浅色截图
 ├── .github/workflows/ios.yml # 云端构建 IPA + 截图 + 上传产物
 └── .nodedeck/                # 本机生成的凭据与部署配置（.gitignore，不入库）

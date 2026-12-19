@@ -3,6 +3,9 @@ name: iOS Build (IPA + Screenshots)
 on:
   push:
     branches: [main, nodedeck]
+    paths-ignore:
+      - '**.md'
+      - '.gitignore'
   workflow_dispatch:
 
 concurrency:
