@@ -4,7 +4,7 @@
 
 - **NodeDeck Agent**：部署在每台服务器上的单文件 Python Agent（仅标准库），枚举 Docker / PM2 / systemd 服务状态、主机指标与日志，并执行启停操作。
 - **NodeDeck iOS**：SwiftUI 应用（iOS 17+，iOS 26 上启用原生 Liquid Glass，旧系统使用自定义玻璃材质回退），实时轮询两台节点，提供总览、服务列表、节点/服务详情、日志查看与启停控制。
-- **tools/** 与 **.github/workflows/ios.yml**：在 GitHub Actions `macos-26` 上生成 Xcode 工程、编译未签名 IPA，并在 iPhone / 大屏 iPhone / iPad 的浅色与深色模式下批量截图。
+- **tools/** 与 **.github/workflows/ios.yml**：在 GitHub Actions `macos-26` 上生成 Xcode 工程、编译未签名 IPA；截图步骤为手动可选（`workflow_dispatch` 勾选 `screenshots`），可在 iPhone / 大屏 iPhone / iPad 的浅色与深色模式下批量截图。
 
 ---
 
@@ -143,8 +143,9 @@ curl -s https://<域名>/<slug>/api/v1/health
 
 1. `xcodegen generate` 生成 Xcode 工程；
 2. Release / device 构建未签名 `NodeDeck.app` 并打包为 `NodeDeck-unsigned.ipa`；
-3. 在 iOS 26 模拟器（iPhone / 大屏 iPhone / iPad）上以浅色和深色运行并截图；
-4. 上传产物：`NodeDeck-unsigned-ipa`、`NodeDeck-screenshots`（失败时附带 `NodeDeck-build-logs`）。
+3. 上传产物 `NodeDeck-unsigned-ipa`（失败时附带 `NodeDeck-build-logs`）。
+
+截图默认关闭以节省构建时间（整条流水线约 3 分钟）。需要截图时手动触发 `workflow_dispatch` 并勾选 `screenshots`，或在本地跑 `tools/run_screenshots.sh`（默认只截 iPhone 10 张，iPad 组用 `SHOOT_IPAD=1` 开启，大屏 iPhone 用 `SHOOT_LARGE=1`）。
 
 可选 Secrets（不配置则 App 以演示模式打包，配置后安装即可直接看到两台真机）：
 
