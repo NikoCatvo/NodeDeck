@@ -117,53 +117,58 @@ app_running() {
   return 1
 }
 
-# 启动 App 并截图，带重试与前台校验，避免截到主屏或漏图
+# 判断截出来的 PNG 是否为空/启动屏：0 = 空白，1 = 有内容，2 = 检测失败
+is_blank() {
+  local rc=0
+  python3 "$ROOT/tools/is_blank_shot.py" "$1" >/dev/null 2>&1 || rc=$?
+  [ "$rc" = "0" ] && return 0
+  [ "$rc" = "1" ] && return 1
+  return 1
+}
+
+# 启动 App 并截图：轮询到画面出内容就立刻返回，不再固定 sleep 10；带重试与前台校验
 launch_and_shoot() {
   local udid="$1" name="$2" appearance="$3" screen="$4" server="${5:-}" service="${6:-}"
   local attempt out rc launch_ok args
   args=(-ndDemo 1 -ndAutoRefresh 0 -ndScreen "$screen" -AppleLanguages "(zh-Hans)" -AppleLocale "zh_CN")
   if [ -n "$server" ]; then args+=(-ndServer "$server"); fi
   if [ -n "$service" ]; then args+=(-ndService "$service"); fi
-  for attempt in 1 2 3 4; do
+  for attempt in 1 2 3; do
     run_timeout 30 xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
-    sleep 2
     launch_ok=1
     out="$(run_timeout 120 xcrun simctl launch "$udid" "$BUNDLE_ID" "${args[@]}" 2>&1)" || launch_ok=0
     if [ "$launch_ok" = "0" ]; then
       log "    launch failed (attempt $attempt): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"
-      sleep 4
+      sleep 2
       continue
     fi
-    # 冷启动在 CI runner 上可能偏慢：多等几秒，确保首帧与演示数据都已渲染完成
-    sleep 10
-    rc=0
-    app_running "$udid" || rc=$?
-    if [ "$rc" = "1" ]; then
-      log "    launch returned but app is not running (attempt $attempt): $out"
-      sleep 3
-      continue
-    fi
-    local shot_try blank_rc
-    for shot_try in 1 2 3 4 5; do
+    local poll shot_ok
+    for poll in $(seq 1 14); do
+      sleep 1
+      # 第 3 秒起校验 App 是否真的在前台，避免对着主屏空等
+      if [ "$poll" = "3" ]; then
+        rc=0
+        app_running "$udid" || rc=$?
+        if [ "$rc" = "1" ]; then
+          log "    launch returned but app is not running (attempt $attempt): $out"
+          break
+        fi
+      fi
       rm -f "$OUT/$name.png"
-      if ! run_timeout 60 xcrun simctl io "$udid" screenshot "$OUT/$name.png" >/dev/null 2>&1 || [ ! -s "$OUT/$name.png" ]; then
-        log "    screenshot failed (attempt $attempt.$shot_try), retrying"
-        sleep 4
+      shot_ok=1
+      run_timeout 60 xcrun simctl io "$udid" screenshot "$OUT/$name.png" >/dev/null 2>&1 || shot_ok=0
+      if [ "$shot_ok" = "0" ] || [ ! -s "$OUT/$name.png" ]; then
         continue
       fi
-      blank_rc=0
-      python3 "$ROOT/tools/is_blank_shot.py" "$OUT/$name.png" >/dev/null 2>&1 || blank_rc=$?
-      if [ "$blank_rc" = "0" ]; then
-        log "    screenshot still looks like launch/blank screen (attempt $attempt.$shot_try), waiting"
-        sleep 6
+      if is_blank "$OUT/$name.png"; then
         continue
       fi
-      log "    saved $(wc -c < "$OUT/$name.png" | tr -d ' ') bytes (attempt $attempt.$shot_try)"
+      log "    saved $(wc -c < "$OUT/$name.png" | tr -d ' ') bytes (attempt $attempt, poll $poll)"
       return 0
     done
-    log "    screenshots stayed blank on attempt $attempt, relaunching"
+    log "    no content captured on attempt $attempt, relaunching"
   done
-  log "    !! giving up on $name after 4 attempts"
+  log "    !! giving up on $name after 3 attempts"
   return 1
 }
 
@@ -181,26 +186,36 @@ shoot() {
     return 1
   fi
   log "  installed"
-  sleep 3
   # 预热一次：把模拟器首次启动 App 的慢路径提前吃掉，后续每次启动都会快很多
   log "  warm-up launch"
   run_timeout 180 xcrun simctl launch "$udid" "$BUNDLE_ID" -ndDemo 1 -ndAutoRefresh 0 -ndScreen overview >/dev/null 2>&1 || true
-  sleep 6
+  sleep 3
   run_timeout 30 xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
-  sleep 2
 
   local spec name appearance screen server service failed=0
   for spec in "$@"; do
     IFS=',' read -r name appearance screen server service <<< "$spec"
     log "  - $name [$appearance / $screen / ${server:-} / ${service:-}]"
     run_timeout 30 xcrun simctl ui "$udid" appearance "$appearance" >/dev/null 2>&1 || true
-    sleep 2
     launch_and_shoot "$udid" "$name" "$appearance" "$screen" "${server:-}" "${service:-}" || failed=$((failed + 1))
   done
   run_timeout 30 xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
   run_timeout 30 xcrun simctl ui "$udid" appearance light >/dev/null 2>&1 || true
   [ "$failed" = "0" ]
 }
+
+ipad_job=""
+if [ -n "$ipad_id" ]; then
+  # iPad 与 iPhone 并行跑，两台模拟器互不影响
+  (
+    shoot "$ipad_id" "$ipad_name" \
+      "13-ipad-overview-light,light,overview" \
+      "14-ipad-overview-dark,dark,overview" \
+      "15-ipad-services-dark,dark,services" \
+      "16-ipad-service-detail-light,light,detail,tokyo,docker:nginx" || log "ipad shots failed, continuing"
+  ) &
+  ipad_job=$!
+fi
 
 shoot "$primary_id" "$primary_name" \
   "01-overview-light,light,overview" \
@@ -214,19 +229,13 @@ shoot "$primary_id" "$primary_name" \
   "09-service-detail-dark,dark,detail,tokyo,docker:zipline" \
   "10-settings-dark,dark,settings" || log "primary device shots had failures, continuing"
 
-# 大屏 iPhone 默认跳过（每多启动一台模拟器要多花 5~10 分钟）；需要时设 SHOOT_LARGE=1
+if [ -n "$ipad_job" ]; then wait "$ipad_job" || true; fi
+
+# 大屏 iPhone 默认跳过（每多启动一台模拟器要多花几分钟）；需要时设 SHOOT_LARGE=1
 if [ "${SHOOT_LARGE:-0}" = "1" ] && [ -n "$large_id" ]; then
   shoot "$large_id" "$large_name" \
     "11-max-overview-light,light,overview" \
     "12-max-overview-dark,dark,overview" || log "large device shots failed, continuing"
-fi
-
-if [ -n "$ipad_id" ]; then
-  shoot "$ipad_id" "$ipad_name" \
-    "13-ipad-overview-light,light,overview" \
-    "14-ipad-overview-dark,dark,overview" \
-    "15-ipad-services-dark,dark,services" \
-    "16-ipad-service-detail-light,light,detail,tokyo,docker:nginx" || log "ipad shots failed, continuing"
 fi
 
 log "==> screenshots written to $OUT"
