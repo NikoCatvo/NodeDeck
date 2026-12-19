@@ -12,7 +12,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 50
+    timeout-minutes: 60
     env:
       OUT_DIR: ${{ github.workspace }}/artifacts/screenshots
     steps:
@@ -80,7 +80,7 @@ jobs:
           retention-days: 30
 
       - name: Build simulator app and capture screenshots
-        timeout-minutes: 35
+        timeout-minutes: 45
         run: |
           set -o pipefail
           bash tools/run_screenshots.sh 2>&1 | tee "$GITHUB_WORKSPACE/artifacts/screenshots.log"

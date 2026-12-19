@@ -83,17 +83,46 @@ final class AppStore {
     }
 
     // MARK: 启动与持久化
+    init() {
+        // 首帧前就准备好设置与演示数据，避免启动瞬间闪出空状态
+        loadPersisted()
+        parseLaunchArguments()
+        if forceDemo {
+            seedDemoSynchronously()
+        }
+    }
+
     func bootstrap() {
         guard !serversLoaded else { return }
         serversLoaded = true
         loadPersisted()
         parseLaunchArguments()
+        if forceDemo {
+            seedDemoSynchronously()
+        }
         if autoRefresh {
             startPolling()
         } else {
             // 关闭自动刷新时（例如截图参数 -ndAutoRefresh 0）仍立即同步一次
             Task { await refreshAll() }
         }
+    }
+
+    /// 演示模式下同步填充数据，不经过异步任务
+    private func seedDemoSynchronously() {
+        var results: [String: NodeResult] = [:]
+        for server in activeServers {
+            let svcs = DemoData.services(for: server)
+            results[server.id] = NodeResult(
+                overview: DemoData.overview(for: server, services: svcs),
+                services: svcs,
+                errorText: nil,
+                latencyMs: nil
+            )
+        }
+        guard !results.isEmpty else { return }
+        apply(results)
+        lastUpdated = Date()
     }
 
     func loadPersisted() {

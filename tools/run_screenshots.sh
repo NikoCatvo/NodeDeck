@@ -134,7 +134,8 @@ launch_and_shoot() {
       sleep 4
       continue
     fi
-    sleep 4
+    # 冷启动在 CI runner 上可能偏慢：多等几秒，确保首帧与演示数据都已渲染完成
+    sleep 8
     rc=0
     app_running "$udid" || rc=$?
     if [ "$rc" = "1" ]; then
@@ -169,6 +170,12 @@ shoot() {
   fi
   log "  installed"
   sleep 3
+  # 预热一次：把模拟器首次启动 App 的慢路径提前吃掉，后续每次启动都会快很多
+  log "  warm-up launch"
+  run_timeout 150 xcrun simctl launch "$udid" "$BUNDLE_ID" -ndDemo 1 -ndAutoRefresh 0 -ndScreen overview >/dev/null 2>&1 || true
+  sleep 6
+  run_timeout 30 xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
+  sleep 2
 
   local spec name appearance screen server service failed=0
   for spec in "$@"; do

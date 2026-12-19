@@ -66,7 +66,12 @@ struct RootView: View {
         guard let route = store.launchRoute else { return }
         store.launchRoute = nil
         DispatchQueue.main.async {
-            path = [route]
+            // 启动直达页面不做推入动画，避免截到转场中间帧
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) {
+                path = [route]
+            }
         }
     }
 }
