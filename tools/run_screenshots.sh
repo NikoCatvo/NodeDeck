@@ -54,6 +54,16 @@ if [ -z "$primary_id" ]; then
   exit 1
 fi
 
+# iPad 首次启动很慢：在编译阶段就提前点火，和主设备的编译/截图并行
+if [ -n "$ipad_id" ]; then
+  log "pre-booting iPad in background: $ipad_name ($ipad_id)"
+  ( run_timeout 60 xcrun simctl boot "$ipad_id" >/dev/null 2>&1 || true ) &
+fi
+if [ "${SHOOT_LARGE:-0}" = "1" ] && [ -n "$large_id" ]; then
+  log "pre-booting large iPhone in background: $large_name ($large_id)"
+  ( run_timeout 60 xcrun simctl boot "$large_id" >/dev/null 2>&1 || true ) &
+fi
+
 log "xcodebuild (simulator, Debug) -> $DERIVED"
 if ! run_timeout 600 xcodebuild \
     -project "$PROJECT" \
@@ -152,7 +162,8 @@ shoot "$primary_id" "$primary_name" \
   "09-service-detail-dark,dark,detail,tokyo,docker:zipline" \
   "10-settings-dark,dark,settings"
 
-if [ -n "$large_id" ]; then
+# 大屏 iPhone 默认跳过（每多启动一台模拟器要多花 5~10 分钟）；需要时设 SHOOT_LARGE=1
+if [ "${SHOOT_LARGE:-0}" = "1" ] && [ -n "$large_id" ]; then
   shoot "$large_id" "$large_name" \
     "11-max-overview-light,light,overview" \
     "12-max-overview-dark,dark,overview" || log "large device shots failed, continuing"

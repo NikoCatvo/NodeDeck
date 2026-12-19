@@ -88,7 +88,12 @@ final class AppStore {
         serversLoaded = true
         loadPersisted()
         parseLaunchArguments()
-        startPolling()
+        if autoRefresh {
+            startPolling()
+        } else {
+            // 关闭自动刷新时（例如截图参数 -ndAutoRefresh 0）仍立即同步一次
+            Task { await refreshAll() }
+        }
     }
 
     func loadPersisted() {

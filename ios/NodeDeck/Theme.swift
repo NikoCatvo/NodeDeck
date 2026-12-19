@@ -167,10 +167,11 @@ struct GlassCanvas: View {
 
     @available(iOS 26.0, *)
     private var glassValue: Glass {
+        let tintColor = tint.map { $0.opacity(interactive ? 0.30 : 0.20) }
         if interactive {
-            return Glass.regular.tint(tint).interactive()
+            return Glass.regular.tint(tintColor).interactive()
         }
-        return Glass.regular.tint(tint.map { $0.opacity(0.22) })
+        return Glass.regular.tint(tintColor)
     }
     #endif
 
@@ -270,33 +271,42 @@ struct AppBackground: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let dark = scheme == .dark
         ZStack {
-            (scheme == .dark
-                ? Color(red: 0.028, green: 0.036, blue: 0.070)
-                : Color(red: 0.925, green: 0.945, blue: 0.985))
+            (dark
+                ? Color(red: 0.035, green: 0.045, blue: 0.095)
+                : Color(red: 0.895, green: 0.925, blue: 0.988))
             GeometryReader { geo in
                 let w = geo.size.width
                 let h = geo.size.height
-                Circle()
-                    .fill(NDColor.accent.opacity(scheme == .dark ? 0.46 : 0.34))
-                    .frame(width: w * 1.15, height: w * 1.15)
-                    .blur(radius: 95)
-                    .offset(x: -w * 0.42, y: -h * 0.20)
-                Circle()
-                    .fill(NDColor.cyan.opacity(scheme == .dark ? 0.26 : 0.24))
-                    .frame(width: w * 0.95, height: w * 0.95)
-                    .blur(radius: 100)
-                    .offset(x: w * 0.48, y: h * 0.02)
-                Circle()
-                    .fill(NDColor.violet.opacity(scheme == .dark ? 0.34 : 0.26))
-                    .frame(width: w * 1.05, height: w * 1.05)
-                    .blur(radius: 110)
-                    .offset(x: -w * 0.18, y: h * 0.52)
-                Circle()
-                    .fill(NDColor.pink.opacity(scheme == .dark ? 0.14 : 0.12))
-                    .frame(width: w * 0.7, height: w * 0.7)
-                    .blur(radius: 90)
-                    .offset(x: w * 0.50, y: h * 0.70)
+                // 左上：靛蓝主光
+                RadialGradient(
+                    colors: [NDColor.accent.opacity(dark ? 0.66 : 0.46), NDColor.accent.opacity(dark ? 0.20 : 0.12), Color.clear],
+                    center: .center, startRadius: 0, endRadius: w * 0.95
+                )
+                .frame(width: w * 1.9, height: w * 1.9)
+                .position(x: w * 0.08, y: h * 0.05)
+                // 右上：青色
+                RadialGradient(
+                    colors: [NDColor.cyan.opacity(dark ? 0.36 : 0.34), Color.clear],
+                    center: .center, startRadius: 0, endRadius: w * 0.80
+                )
+                .frame(width: w * 1.6, height: w * 1.6)
+                .position(x: w * 0.97, y: h * 0.20)
+                // 左下：紫罗兰
+                RadialGradient(
+                    colors: [NDColor.violet.opacity(dark ? 0.48 : 0.36), Color.clear],
+                    center: .center, startRadius: 0, endRadius: w * 0.95
+                )
+                .frame(width: w * 1.9, height: w * 1.9)
+                .position(x: w * 0.12, y: h * 0.74)
+                // 右下：粉色
+                RadialGradient(
+                    colors: [NDColor.pink.opacity(dark ? 0.22 : 0.22), Color.clear],
+                    center: .center, startRadius: 0, endRadius: w * 0.72
+                )
+                .frame(width: w * 1.45, height: w * 1.45)
+                .position(x: w * 0.94, y: h * 0.96)
             }
         }
         .ignoresSafeArea()
