@@ -54,8 +54,8 @@ if [ -z "$primary_id" ]; then
   exit 1
 fi
 
-# iPad 首次启动很慢：在编译阶段就提前点火，和主设备的编译/截图并行
-if [ -n "$ipad_id" ]; then
+# iPad 组默认跳过（只截 iPhone 10 张，时间大约减半）；需要时设 SHOOT_IPAD=1
+if [ "${SHOOT_IPAD:-0}" = "1" ] && [ -n "$ipad_id" ]; then
   log "pre-booting iPad in background: $ipad_name ($ipad_id)"
   ( run_timeout 60 xcrun simctl boot "$ipad_id" >/dev/null 2>&1 || true ) &
 fi
@@ -205,7 +205,7 @@ shoot() {
 }
 
 ipad_job=""
-if [ -n "$ipad_id" ]; then
+if [ "${SHOOT_IPAD:-0}" = "1" ] && [ -n "$ipad_id" ]; then
   # iPad 与 iPhone 并行跑，两台模拟器互不影响
   (
     shoot "$ipad_id" "$ipad_name" \
