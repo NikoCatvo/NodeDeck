@@ -115,11 +115,7 @@ struct GlassTabBar: View {
                     .background {
                         if selected == item.id {
                             Capsule(style: .continuous)
-                                .fill(NDColor.accent.opacity(0.20))
-                                .overlay {
-                                    Capsule(style: .continuous)
-                                        .strokeBorder(NDColor.accent.opacity(0.40), lineWidth: 0.8)
-                                }
+                                .fill(Color.primary.opacity(0.10))
                                 .matchedGeometryEffect(id: "nd.tab.selection", in: ns)
                         }
                     }

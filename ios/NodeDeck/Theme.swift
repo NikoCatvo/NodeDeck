@@ -138,29 +138,16 @@ enum Fmt {
 
 // MARK: - Liquid Glass 材质画布
 
-/// 旧系统（iOS < 26）的玻璃回退底：超薄材质 + 单层高光渐变。
+/// 旧系统（iOS < 26）的玻璃回退底：超薄材质。
 /// iOS 26+ 走系统 `glassEffect`，不再用这个画布。
 struct GlassCanvas: View {
     var radius: CGFloat = 26
     var tint: Color? = nil
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         shape
             .fill(.ultraThinMaterial)
-            .overlay {
-                shape.fill(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(scheme == .dark ? 0.10 : 0.38),
-                            (tint ?? Color.clear).opacity(scheme == .dark ? 0.14 : 0.10)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-            }
             .clipShape(shape)
     }
 }
@@ -184,19 +171,12 @@ struct GlassCardModifier: ViewModifier {
     }
 
     #if compiler(>=6.2)
-    /// 原生 Liquid Glass：折射、边缘高光、环境阴影全部交给系统渲染。
-    /// 不再叠加任何仿制描边 / 顶部高光条 / 双层投影——那些层既会盖住原生质感，
-    /// 也会让每张卡片多出数次离屏合成。
+    /// 原生 Liquid Glass：纯系统材质（不染色、不加描边、不加高光条、不加投影），
+    /// 折射、边缘高光、环境阴影全部由系统按 iOS 26 规范渲染。
     @available(iOS 26.0, *)
     private func nativeGlass(_ content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        var glass: Glass = .regular
-        if let tint {
-            glass = glass.tint(tint.opacity(interactive ? 0.22 : 0.10))
-        }
-        if interactive {
-            glass = glass.interactive()
-        }
+        let glass: Glass = interactive ? Glass.regular.interactive() : Glass.regular
         return content.glassEffect(glass, in: shape)
     }
     #endif
@@ -205,12 +185,11 @@ struct GlassCardModifier: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return content
             .background {
-                GlassCanvas(radius: radius, tint: tint)
+                GlassCanvas(radius: radius)
             }
             .overlay {
-                shape.strokeBorder(Color.white.opacity(scheme == .dark ? 0.16 : 0.55), lineWidth: 0.8)
+                shape.strokeBorder(Color.primary.opacity(scheme == .dark ? 0.12 : 0.08), lineWidth: 0.5)
             }
-            .shadow(color: Color.black.opacity(scheme == .dark ? 0.30 : 0.10), radius: 8, x: 0, y: 4)
     }
 }
 
@@ -223,34 +202,10 @@ extension View {
 // MARK: - 背景
 
 struct AppBackground: View {
-    @Environment(\.colorScheme) private var scheme
-
     var body: some View {
-        let dark = scheme == .dark
-        // 直接在屏幕尺寸上绘制渐变，不再用数倍于屏幕的巨大图层做 position 布局：
-        // 一次光栅化后被玻璃采样，滚动时不重绘。
-        ZStack {
-            LinearGradient(
-                colors: dark
-                    ? [Color(red: 0.055, green: 0.075, blue: 0.16), Color(red: 0.025, green: 0.035, blue: 0.085)]
-                    : [Color(red: 0.90, green: 0.94, blue: 1.00), Color(red: 0.95, green: 0.94, blue: 0.99)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            RadialGradient(
-                colors: [NDColor.accent.opacity(dark ? 0.55 : 0.36), Color.clear],
-                center: .topLeading, startRadius: 0, endRadius: 420
-            )
-            RadialGradient(
-                colors: [NDColor.cyan.opacity(dark ? 0.26 : 0.22), Color.clear],
-                center: UnitPoint(x: 0.92, y: 0.22), startRadius: 0, endRadius: 300
-            )
-            RadialGradient(
-                colors: [NDColor.violet.opacity(dark ? 0.40 : 0.28), Color.clear],
-                center: .bottomTrailing, startRadius: 0, endRadius: 400
-            )
-        }
-        .ignoresSafeArea()
+        // 纯系统背景，无装饰渐变：让原生玻璃的折射与层次自己说话
+        Color(.systemGroupedBackground)
+            .ignoresSafeArea()
     }
 }
 

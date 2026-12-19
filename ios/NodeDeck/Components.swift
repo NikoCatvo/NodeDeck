@@ -93,7 +93,7 @@ struct MetricBar: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.primary.opacity(0.10))
                     Capsule()
-                        .fill(LinearGradient(colors: [tint.opacity(0.65), tint], startPoint: .leading, endPoint: .trailing))
+                        .fill(tint)
                         .frame(width: max(6, geo.size.width))
                         // 只做 transform（scaleEffect），不驱动 width 布局，也不带投影
                         .scaleEffect(x: max(0.03, v / 100), anchor: .leading)
@@ -121,10 +121,7 @@ struct RingGauge: View {
             Circle()
                 .trim(from: 0, to: max(0.004, v))
                 .stroke(
-                    AngularGradient(
-                        colors: [tint.opacity(0.55), tint, tint.opacity(0.8), tint.opacity(0.55)],
-                        center: .center
-                    ),
+                    tint,
                     style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))

@@ -100,14 +100,8 @@ private struct SummaryCard: View {
                 Spacer(minLength: 0)
             }
             Rectangle()
-                .fill(
-                    LinearGradient(
-                        colors: [Color.primary.opacity(0.0), Color.primary.opacity(0.12), Color.primary.opacity(0.0)],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-                .frame(height: 0.8)
+                .fill(Color.primary.opacity(0.10))
+                .frame(height: 0.6)
             HStack(spacing: 8) {
                 summaryPill(color: NDColor.green, label: "运行", value: counts.running)
                 summaryPill(color: NDColor.gray, label: "停止", value: counts.stopped)
@@ -162,17 +156,11 @@ private struct NodeCard: View {
             HStack(spacing: 10) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [tint.opacity(0.85), tint.opacity(0.45)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
+                        .fill(Color.primary.opacity(0.08))
                         .frame(width: 40, height: 40)
                     Image(systemName: "server.rack")
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(snap.server.name)

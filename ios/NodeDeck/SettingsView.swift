@@ -203,7 +203,7 @@ struct SettingsView: View {
                 rows.append(("\(snap.server.name) Agent", "未连接"))
             }
         }
-        rows.append(("视觉材质", "Liquid Glass（iOS 26 原生玻璃，旧系统毛玻璃回退）"))
+        rows.append(("视觉材质", "原生 Liquid Glass"))
 
         return VStack(alignment: .leading, spacing: 12) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
@@ -325,18 +325,7 @@ private struct ServerEditorCard: View {
                     .frame(height: 44)
                     .background {
                         Capsule(style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [NDColor.accent, NDColor.violet],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            .overlay {
-                                Capsule(style: .continuous)
-                                    .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8)
-                            }
-                            .shadow(color: NDColor.accent.opacity(0.40), radius: 10, x: 0, y: 5)
+                            .fill(NDColor.accent)
                     }
                 }
                 .buttonStyle(.plain)
