@@ -92,7 +92,7 @@ struct ServicesView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 6)
-            .padding(.bottom, 12)
+            .padding(.bottom, 100)
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
         }
