@@ -109,6 +109,51 @@ install_app() {
   return 1
 }
 
+# 判断 App 是否真的在模拟器里跑起来：0 = 在跑，1 = 不在跑，2 = 当前模拟器不支持该检查（按成功处理）
+app_running() {
+  local udid="$1" list
+  list="$(run_timeout 20 xcrun simctl spawn "$udid" launchctl list 2>/dev/null)" || return 2
+  printf '%s\n' "$list" | grep -q "UIKitApplication:$BUNDLE_ID" && return 0
+  return 1
+}
+
+# 启动 App 并截图，带重试与前台校验，避免截到主屏或漏图
+launch_and_shoot() {
+  local udid="$1" name="$2" appearance="$3" screen="$4" server="${5:-}" service="${6:-}"
+  local attempt out rc launch_ok args
+  args=(-ndDemo 1 -ndAutoRefresh 0 -ndScreen "$screen" -AppleLanguages "(zh-Hans)" -AppleLocale "zh_CN")
+  if [ -n "$server" ]; then args+=(-ndServer "$server"); fi
+  if [ -n "$service" ]; then args+=(-ndService "$service"); fi
+  for attempt in 1 2 3 4; do
+    run_timeout 30 xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
+    sleep 2
+    launch_ok=1
+    out="$(run_timeout 60 xcrun simctl launch "$udid" "$BUNDLE_ID" "${args[@]}" 2>&1)" || launch_ok=0
+    if [ "$launch_ok" = "0" ]; then
+      log "    launch failed (attempt $attempt): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"
+      sleep 4
+      continue
+    fi
+    sleep 4
+    rc=0
+    app_running "$udid" || rc=$?
+    if [ "$rc" = "1" ]; then
+      log "    launch returned but app is not running (attempt $attempt): $out"
+      sleep 3
+      continue
+    fi
+    rm -f "$OUT/$name.png"
+    if run_timeout 60 xcrun simctl io "$udid" screenshot "$OUT/$name.png" >/dev/null 2>&1 && [ -s "$OUT/$name.png" ]; then
+      log "    saved $(wc -c < "$OUT/$name.png" | tr -d ' ') bytes (attempt $attempt)"
+      return 0
+    fi
+    log "    screenshot failed (attempt $attempt), retrying"
+    sleep 3
+  done
+  log "    !! giving up on $name after 4 attempts"
+  return 1
+}
+
 # 用法: shoot <udid> <label> <spec...>
 # spec 格式: name,appearance,screen[,server[,service]]
 shoot() {
@@ -123,31 +168,19 @@ shoot() {
     return 1
   fi
   log "  installed"
+  sleep 3
 
-  local spec name appearance screen server service
+  local spec name appearance screen server service failed=0
   for spec in "$@"; do
     IFS=',' read -r name appearance screen server service <<< "$spec"
     log "  - $name [$appearance / $screen / ${server:-} / ${service:-}]"
     run_timeout 30 xcrun simctl ui "$udid" appearance "$appearance" >/dev/null 2>&1 || true
-    run_timeout 30 xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
-    sleep 1
-    local args=(-ndDemo 1 -ndAutoRefresh 0 -ndScreen "$screen" -AppleLanguages "(zh-Hans)" -AppleLocale "zh_CN")
-    if [ -n "${server:-}" ]; then args+=(-ndServer "$server"); fi
-    if [ -n "${service:-}" ]; then args+=(-ndService "$service"); fi
-    if ! run_timeout 60 xcrun simctl launch "$udid" "$BUNDLE_ID" "${args[@]}" >/dev/null; then
-      log "  !! launch failed for $name; skipping"
-      continue
-    fi
-    sleep 4
-    rm -f "$OUT/$name.png"
-    if run_timeout 60 xcrun simctl io "$udid" screenshot "$OUT/$name.png" >/dev/null 2>&1; then
-      log "    saved $(wc -c < "$OUT/$name.png" | tr -d ' ') bytes"
-    else
-      log "    !! screenshot failed for $name"
-    fi
+    sleep 2
+    launch_and_shoot "$udid" "$name" "$appearance" "$screen" "${server:-}" "${service:-}" || failed=$((failed + 1))
   done
   run_timeout 30 xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
   run_timeout 30 xcrun simctl ui "$udid" appearance light >/dev/null 2>&1 || true
+  [ "$failed" = "0" ]
 }
 
 shoot "$primary_id" "$primary_name" \
@@ -160,7 +193,7 @@ shoot "$primary_id" "$primary_name" \
   "07-overview-dark,dark,overview" \
   "08-services-dark,dark,services" \
   "09-service-detail-dark,dark,detail,tokyo,docker:zipline" \
-  "10-settings-dark,dark,settings"
+  "10-settings-dark,dark,settings" || log "primary device shots had failures, continuing"
 
 # 大屏 iPhone 默认跳过（每多启动一台模拟器要多花 5~10 分钟）；需要时设 SHOOT_LARGE=1
 if [ "${SHOOT_LARGE:-0}" = "1" ] && [ -n "$large_id" ]; then

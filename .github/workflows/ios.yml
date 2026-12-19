@@ -80,8 +80,10 @@ jobs:
           retention-days: 30
 
       - name: Build simulator app and capture screenshots
-        timeout-minutes: 30
-        run: bash tools/run_screenshots.sh
+        timeout-minutes: 35
+        run: |
+          set -o pipefail
+          bash tools/run_screenshots.sh 2>&1 | tee "$GITHUB_WORKSPACE/artifacts/screenshots.log"
 
       - name: Upload screenshots
         if: always()
@@ -100,5 +102,6 @@ jobs:
           path: |
             ios/build-device.log
             ios/build/sim/build-sim.log
+            artifacts/screenshots.log
           if-no-files-found: ignore
           retention-days: 7
