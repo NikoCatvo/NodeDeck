@@ -7,6 +7,11 @@ on:
       - '**.md'
       - '.gitignore'
   workflow_dispatch:
+    inputs:
+      screenshots:
+        description: '同时编译模拟器并截图（耗时较长，默认关闭）'
+        type: boolean
+        default: false
 
 concurrency:
   group: ios-build-${{ github.ref }}
@@ -83,13 +88,14 @@ jobs:
           retention-days: 30
 
       - name: Build simulator app and capture screenshots
+        if: github.event_name == 'workflow_dispatch' && inputs.screenshots == true
         timeout-minutes: 45
         run: |
           set -o pipefail
           bash tools/run_screenshots.sh 2>&1 | tee "$GITHUB_WORKSPACE/artifacts/screenshots.log"
 
       - name: Upload screenshots
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.screenshots == true
         uses: actions/upload-artifact@v4
         with:
           name: NodeDeck-screenshots
