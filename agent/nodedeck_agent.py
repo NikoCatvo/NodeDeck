@@ -957,7 +957,14 @@ def perform_action(cfg: Dict[str, Any], sid: str, action: str) -> Dict[str, Any]
             raise ApiError(500, "no_systemctl", "本机未找到 systemctl")
         cmd = [binary, action, name]
 
-    timeout = 35 if kind == "docker" else 25
+    # systemd 单元可能包着耗时的启停脚本（如 catvo-blog.service 调 blog stop/start，
+    # 含等维护页生效 + 清 CDN + docker stop 10s×2，单次约 30–45s），给足 90s 再判超时。
+    if kind == "docker":
+        timeout = 35
+    elif kind == "systemd":
+        timeout = 90
+    else:
+        timeout = 25
     rc, out, err = run(cmd, timeout, env=_pm2_env() if kind == "pm2" else None)
     CACHE.clear()
     tail = (out + err).strip()[-600:]
