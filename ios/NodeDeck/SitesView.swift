@@ -68,6 +68,22 @@ enum SiteCatalog {
             note: "由 Nginx 反代 Better Stack，无独立容器可启停。"
         ),
         SiteDef(
+            id: "api", title: "API 中转站", domain: "api.catvo.net",
+            urlString: "https://api.catvo.net/", serverID: "hz",
+            primaryServiceID: "docker:new-api",
+            extraServiceIDs: ["docker:wb2api", "docker:promptshim", "docker:promptshim-nsfw"],
+            icon: "arrow.triangle.2.circlepath",
+            note: "new-api LLM API 中转网关 · 上游 wb2api 账号池；停止后中转接口不可用。"
+        ),
+        SiteDef(
+            id: "wb2api", title: "WB2API 账号池", domain: "wb.catvo.net",
+            urlString: "https://wb.catvo.net/", serverID: "hz",
+            primaryServiceID: "docker:wb2api",
+            extraServiceIDs: ["docker:promptshim", "docker:promptshim-nsfw"],
+            icon: "person.2.badge.gearshape",
+            note: "WorkBuddy 转 API 上游面板 · 停止后 API 中转站上游不可用。"
+        ),
+        SiteDef(
             id: "snow", title: "SnowLuma", domain: "snow.catvo.net",
             urlString: "https://snow.catvo.net/", serverID: "hz",
             primaryServiceID: "docker:snowluma",
