@@ -6,7 +6,8 @@ NodeDeck Agent —— 单文件、零依赖（仅 Python 3 标准库）的服务
 对外提供 JSON API（默认只监听 127.0.0.1:9787，由本机 nginx 反代 + TLS 暴露）：
   GET  /api/v1/health                         健康检查（无需令牌）
   GET  /api/v1/overview                       主机指标 + 服务计数
-  GET  /api/v1/services                       全部服务（docker / pm2 / systemd）
+  GET  /api/v1/services                       全部服务（docker / pm2 / systemd）+ 本站点清单 sites
+  GET  /api/v1/sites                          本站点清单（agent.json 的 sites 配置，App 动态渲染）
   GET  /api/v1/services/<id>                  单个服务详情
   GET  /api/v1/services/<id>/logs?lines=120   日志尾部
   POST /api/v1/services/<id>/action           启停：{"action": "start|stop|restart"}
@@ -35,9 +36,11 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
 
-VERSION = "1.0.3"
+VERSION = "1.1.0"
 ALLOWED_ACTIONS = ("start", "stop", "restart")
 MAX_BODY = 8192
+MAX_SITES = 64
+SITE_ICON_DEFAULT = "globe"
 BASE_PATH = "/api/v1"
 PROTECTED_BY_DEFAULT = "该服务受保护（停止或重启会切断管理通道 / 影响入口），已拒绝远程操作"
 
@@ -784,6 +787,58 @@ def collect_services(cfg: Dict[str, Any], force: bool = False) -> Tuple[List[Dic
     return CACHE.get("services", 4.0, produce)
 
 
+def _clean_text(value: Any, limit: int) -> str:
+    if value is None:
+        return ""
+    return " ".join(str(value).split())[:limit]
+
+
+def normalize_sites(cfg: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """把 agent.json 的 sites 配置规范化为 App 可直接渲染的站点清单。
+
+    配置示例（每个节点只写自己机器上的站点，App 会把各节点的清单合并展示）：
+      "sites": [
+        {"id": "blog", "title": "博客", "domain": "catvo.net", "url": "https://catvo.net/",
+         "icon": "doc.richtext", "note": "停止 = 开启维护页并清理 CDN 缓存",
+         "primary": "systemd:catvo-blog.service", "extra": ["docker:blog-admin", "docker:waline"]}
+      ]
+    缺省字段补默认值，非法条目（非对象 / 无 id / 重复 id）跳过。
+    改完配置重启 Agent 即可，App 下一次轮询就能看到新站点，无需重新打包 IPA。
+    """
+    raw = cfg.get("sites")
+    if not isinstance(raw, list):
+        return []
+    out: List[Dict[str, Any]] = []
+    seen = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        sid = _clean_text(item.get("id"), 48)
+        if not sid or sid in seen:
+            continue
+        seen.add(sid)
+        extra: List[str] = []
+        extra_raw = item.get("extra")
+        if isinstance(extra_raw, list):
+            for e in extra_raw:
+                ref = _clean_text(e, 96)
+                if ref and ref not in extra:
+                    extra.append(ref)
+        out.append({
+            "id": sid,
+            "title": _clean_text(item.get("title"), 60) or sid,
+            "domain": _clean_text(item.get("domain"), 120),
+            "url": _clean_text(item.get("url"), 240),
+            "icon": _clean_text(item.get("icon"), 60) or SITE_ICON_DEFAULT,
+            "note": _clean_text(item.get("note"), 300),
+            "primary": _clean_text(item.get("primary"), 96) or None,
+            "extra": extra,
+        })
+        if len(out) >= MAX_SITES:
+            break
+    return out
+
+
 def host_ip(cfg: Dict[str, Any]) -> str:
     if cfg.get("public_ip"):
         return str(cfg["public_ip"])
@@ -1110,7 +1165,9 @@ class Handler(BaseHTTPRequestHandler):
             self._ok(overview(cfg))
         elif segments == ["services"]:
             services, errors = collect_services(cfg)
-            self._ok({"services": services, "errors": errors, "node": {"id": cfg.get("node_id"), "name": cfg.get("name")}})
+            self._ok({"services": services, "errors": errors, "node": {"id": cfg.get("node_id"), "name": cfg.get("name")}, "sites": normalize_sites(cfg)})
+        elif segments == ["sites"]:
+            self._ok({"sites": normalize_sites(cfg), "node": {"id": cfg.get("node_id"), "name": cfg.get("name")}})
         elif len(segments) == 2 and segments[0] == "services":
             self._ok(_find_service(cfg, segments[1]))
         elif len(segments) == 3 and segments[0] == "services" and segments[2] == "logs":

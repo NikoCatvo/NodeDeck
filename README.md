@@ -14,6 +14,7 @@
 | --- | --- |
 | 总览 | 两台节点的在线状态、服务运行/停止/异常/降级统计、CPU / 内存 / 磁盘进度条、需要关注的服务与离线告警；支持下拉刷新与定时自动刷新（2/5/10/15/30 秒） |
 | 服务 | 全部服务列表，按节点与状态筛选，关键词搜索（名称 / 标识 / 描述），每行显示状态与 CPU 或内存；长按可快速重启/停止 |
+| 站点 | 站点级控制（开启维护 / 恢复上线、重启、打开链接、进服务详情）。清单优先级：App 内自定义（站点页右上角管理，可新增/编辑/删除/排序，存本机）> 节点 `agent.json` 的 `sites` 配置（远端下发）> 内置兜底；服务标题/描述由 `meta` 下发 —— 加站点、改标题、改关联服务都不需要重新打包 IPA |
 | 节点详情 | 系统、内核、主机名、IP、负载、运行时长、CPU 环形仪表、内存/Swap/磁盘、Agent 版本、该节点的服务列表与采集告警 |
 | 服务详情 | 状态卡、受保护提示、启动/停止/重启（停止与重启需二次确认）、CPU/内存占用、PID、重启次数、镜像、端口映射、健康检查，以及最近 160 行日志（可复制、可刷新） |
 | 设置 | 编辑两台节点的名称/区域/接口地址/访问令牌、开关节点、测试连接、保存并刷新；自动刷新与间隔、外观（跟随系统/浅色/深色）、强制演示模式、重置为预置配置 |
@@ -73,11 +74,25 @@ https://<你的域名>/<随机 slug>/api/v1/...  ->  http://127.0.0.1:9787/api/v
   "exclude": { "docker": [], "pm2": [], "systemd": [] },
   "meta": {
     "docker:nginx": { "title": "Nginx 网关", "desc": "反向代理 · TLS 终结（受保护）" }
-  }
+  },
+  "sites": [
+    {
+      "id": "blog",
+      "title": "博客",
+      "domain": "catvo.net",
+      "url": "https://catvo.net/",
+      "icon": "doc.richtext",
+      "note": "停止 = 开启维护页并清理 CDN 缓存",
+      "primary": "systemd:catvo-blog.service",
+      "extra": ["docker:blog-admin", "docker:waline"]
+    }
+  ]
 }
 ```
 
 - `protected`：禁止在 App 内启停的服务（例如承载管理通道的 nginx 网关），操作返回 `403 protected`。
+- `meta`：服务 ID → `{title, desc}`，覆盖 App 中该服务的显示标题与描述（改完重启 Agent 即生效，无需重新打包 App）。
+- `sites`：本站点的站点清单（每个节点只写自己机器上的站点，App 按节点顺序合并）。`primary` 是决定站点状态和「开启维护 / 恢复上线」按钮的主控服务 ID（可为 `null` 表示只读入口），`extra` 是卡片上展示的关联服务，`icon` 为 SF Symbol 名称。改完配置 `systemctl restart nodedeck-agent`，App 下一次轮询即更新；Agent 未配置 `sites` 时 App 回退内置清单，旧版 Agent 不受影响。
 - `include.systemd`：只纳入列出的 systemd 单元（自动忽略 `systemd-*`、`ssh`、`docker`、`getty@` 等噪声）；不填则按内置排除表自动挑选。
 - Docker 优先走 `/var/run/docker.sock` 的 HTTP API（并发 inspect + stats），失败回退 CLI；所有采集带单飞（single-flight）TTL 缓存，避免多端并发重复采样。
 
@@ -126,7 +141,8 @@ curl -s https://<域名>/<slug>/api/v1/health
 | --- | --- | --- |
 | GET | `/api/v1/health` | 健康检查（免鉴权） |
 | GET | `/api/v1/overview` | 主机指标 + 服务计数 + 采集告警 |
-| GET | `/api/v1/services` | 服务列表 `{services, errors, node}` |
+| GET | `/api/v1/services` | 服务列表 `{services, errors, node, sites}`（`sites` 为该节点 `agent.json` 规范化的站点清单） |
+| GET | `/api/v1/sites` | 该节点站点清单 `{sites, node}` |
 | GET | `/api/v1/services/<id>` | 单个服务 |
 | GET | `/api/v1/services/<id>/logs?lines=160` | 最近日志（Docker / PM2 / journalctl） |
 | POST | `/api/v1/services/<id>/action` | `{"action":"start|stop|restart"}` |
@@ -185,7 +201,7 @@ bash tools/run_screenshots.sh
 ### 演示模式与调试启动参数
 
 - 任何节点只要「接口地址」或「访问令牌」为空，就会自动使用内置示例数据；设置里也可以打开「强制演示模式」。
-- 启动参数（用于截图与调试）：`-ndDemo 1`、`-ndAutoRefresh 0`、`-ndScreen overview|services|settings|detail|node`、`-ndServer <tokyo|hz>`、`-ndService <服务 id>`。
+- 启动参数（用于截图与调试）：`-ndDemo 1`、`-ndAutoRefresh 0`、`-ndScreen overview|sites|services|settings|detail|node`、`-ndServer <tokyo|hz>`、`-ndService <服务 id>`。
 
 ---
 

@@ -106,6 +106,86 @@ struct ServicesPayload: Codable {
     let services: [ServiceInfo]
     let errors: [String]
     let node: NodeRef?
+    /// Agent v1.1+ 随服务列表下发的本站点清单（旧版 Agent 无此字段 → nil，App 回退内置清单）
+    let sites: [SiteConfigDTO]?
+}
+
+/// Agent `agent.json` 中 `sites` 字段的原始结构，全部可选以兼容缺省字段
+struct SiteConfigDTO: Codable, Hashable {
+    let id: String?
+    let title: String?
+    let domain: String?
+    let url: String?
+    let icon: String?
+    let note: String?
+    let primary: String?
+    let extra: [String]?
+}
+
+/// 站点定义：内置清单 / Agent 远端下发 / App 内自定义编辑 共用同一结构
+struct SiteDef: Identifiable, Hashable, Codable, Sendable {
+    var id: String
+    var title: String
+    var domain: String
+    var urlString: String
+    var serverID: String
+    var primaryServiceID: String?
+    var extraServiceIDs: [String]
+    var icon: String
+    var note: String
+
+    var route: Route? {
+        guard let sid = primaryServiceID, !sid.isEmpty else { return nil }
+        return Route.service(serverID: serverID, serviceID: sid)
+    }
+
+    init(id: String, title: String, domain: String = "", urlString: String = "", serverID: String,
+         primaryServiceID: String? = nil, extraServiceIDs: [String] = [], icon: String = "globe", note: String = "") {
+        self.id = id
+        self.title = title
+        self.domain = domain
+        self.urlString = urlString
+        self.serverID = serverID
+        self.primaryServiceID = primaryServiceID
+        self.extraServiceIDs = extraServiceIDs
+        self.icon = icon
+        self.note = note
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let rawID = try c.decode(String.self, forKey: .id)
+        id = rawID
+        let rawTitle = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        title = rawTitle.isEmpty ? rawID : rawTitle
+        domain = try c.decodeIfPresent(String.self, forKey: .domain) ?? ""
+        urlString = try c.decodeIfPresent(String.self, forKey: .urlString) ?? ""
+        serverID = try c.decodeIfPresent(String.self, forKey: .serverID) ?? "tokyo"
+        primaryServiceID = try c.decodeIfPresent(String.self, forKey: .primaryServiceID)
+        extraServiceIDs = try c.decodeIfPresent([String].self, forKey: .extraServiceIDs) ?? []
+        let rawIcon = try c.decodeIfPresent(String.self, forKey: .icon) ?? ""
+        icon = rawIcon.isEmpty ? "globe" : rawIcon
+        note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+    }
+
+    /// 由 Agent 下发的配置构造，serverID 取返回该配置的节点
+    init?(dto: SiteConfigDTO, serverID: String) {
+        guard let sid = dto.id?.trimmingCharacters(in: .whitespacesAndNewlines), !sid.isEmpty else { return nil }
+        let title = (dto.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let primary = (dto.primary ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let icon = (dto.icon ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        self.init(
+            id: sid,
+            title: title.isEmpty ? sid : title,
+            domain: dto.domain ?? "",
+            urlString: dto.url ?? "",
+            serverID: serverID,
+            primaryServiceID: primary.isEmpty ? nil : primary,
+            extraServiceIDs: (dto.extra ?? []).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty },
+            icon: icon.isEmpty ? "globe" : icon,
+            note: dto.note ?? ""
+        )
+    }
 }
 
 struct LogsPayload: Codable {
@@ -224,4 +304,6 @@ struct NodeSnapshot: Equatable {
 
     var isStale: Bool { !online && overview != nil }
     var isDemo: Bool = false
+    /// 该节点 Agent 下发的站点清单（节点离线时保留上次成功获取的结果）
+    var sites: [SiteDef] = []
 }

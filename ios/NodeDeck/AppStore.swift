@@ -7,6 +7,7 @@ struct NodeResult: Sendable {
     var services: [ServiceInfo]?
     var errorText: String?
     var latencyMs: Int?
+    var sites: [SiteDef]?
 }
 
 @MainActor
@@ -27,6 +28,8 @@ final class AppStore {
     var actionInFlight: Set<String> = []
     var launchRoute: Route?
     var serversLoaded = false
+    /// App 内自定义站点清单；nil = 跟随 Agent 下发的 sites 配置（无配置时回退内置 SiteCatalog）
+    var customSites: [SiteDef]?
 
     private var pollTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
@@ -65,6 +68,34 @@ final class AppStore {
 
     var onlineNodes: Int { orderedSnapshots.filter { $0.online }.count }
     var isDemoActive: Bool { forceDemo || orderedSnapshots.contains(where: { $0.isDemo }) }
+
+    /// 当前生效的站点清单：自定义 > 各节点 Agent 下发（按节点顺序合并）> 内置兜底
+    var sites: [SiteDef] {
+        if let custom = customSites { return custom }
+        let remote = orderedSnapshots.flatMap { $0.sites }
+        return remote.isEmpty ? SiteCatalog.all : remote
+    }
+
+    /// 站点清单来源说明（供管理页展示）
+    var sitesSourceNote: String {
+        if customSites != nil { return "当前使用 App 内自定义清单（保存在本机）" }
+        let remote = orderedSnapshots.flatMap { $0.sites }
+        if remote.isEmpty { return "当前使用内置清单：在任一节点 agent.json 写入 sites 配置并重启 Agent，即可远程下发站点" }
+        let names = orderedSnapshots.filter { !$0.sites.isEmpty }.map { $0.server.name }.joined(separator: "、")
+        return "当前跟随服务器配置（来自 \(names) 的 agent.json → sites）"
+    }
+
+    func saveCustomSites(_ list: [SiteDef]) {
+        customSites = list
+        if let data = try? JSONEncoder().encode(list) {
+            defaults.set(data, forKey: Keys.sites)
+        }
+    }
+
+    func resetSitesToServer() {
+        customSites = nil
+        defaults.removeObject(forKey: Keys.sites)
+    }
 
     func server(_ id: String) -> ServerConfig? { servers.first { $0.id == id } }
 
@@ -137,6 +168,11 @@ final class AppStore {
             appearance = s.appearance
             forceDemo = s.forceDemo
         }
+        if let data = defaults.data(forKey: Keys.sites), let decoded = try? JSONDecoder().decode([SiteDef].self, from: data) {
+            customSites = decoded
+        } else {
+            customSites = nil
+        }
         for server in servers where server.enabled {
             if snapshots[server.id] == nil {
                 snapshots[server.id] = NodeSnapshot(server: server, overview: nil, services: [], online: false, errorText: nil, latencyMs: nil, updatedAt: nil, isDemo: forceDemo || !server.isConfigured)
@@ -191,6 +227,7 @@ final class AppStore {
     private enum Keys {
         static let servers = "nd.servers.v1"
         static let settings = "nd.settings.v1"
+        static let sites = "nd.sites.v1"
     }
 
     // MARK: 启动参数（截图 / 调试）
@@ -283,6 +320,10 @@ final class AppStore {
                 snap.errorText = nil
                 snap.latencyMs = res.latencyMs
                 snap.updatedAt = Date()
+                // 新版 Agent 会随服务列表下发 sites；旧版无此字段（nil）时保持原值（空则回退内置清单）
+                if let remoteSites = res.sites {
+                    snap.sites = remoteSites
+                }
             } else {
                 snap.online = false
                 snap.errorText = res.errorText ?? "未知错误"
@@ -310,7 +351,8 @@ final class AppStore {
             async let servicesTask = APIClient.services(server: server)
             let (ov, sv) = try await (overviewTask, servicesTask)
             let ms = Int(Date().timeIntervalSince(start) * 1000)
-            return NodeResult(overview: ov, services: sv.services, errorText: nil, latencyMs: ms)
+            let remoteSites = sv.sites?.compactMap { SiteDef(dto: $0, serverID: server.id) }
+            return NodeResult(overview: ov, services: sv.services, errorText: nil, latencyMs: ms, sites: remoteSites)
         } catch {
             let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             return NodeResult(overview: nil, services: nil, errorText: message, latencyMs: nil)

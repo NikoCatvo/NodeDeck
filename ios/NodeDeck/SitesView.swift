@@ -1,22 +1,6 @@
 import SwiftUI
 
-// MARK: - 站点清单（控制点映射到真实服务 ID）
-
-struct SiteDef: Identifiable {
-    let id: String
-    let title: String
-    let domain: String
-    let urlString: String
-    let serverID: String
-    let primaryServiceID: String?
-    let extraServiceIDs: [String]
-    let icon: String
-    let note: String
-
-    var route: Route? {
-        primaryServiceID.map { Route.service(serverID: serverID, serviceID: $0) }
-    }
-}
+// MARK: - 内置站点清单（兜底：Agent 未下发 sites 配置时使用；控制点映射到真实服务 ID）
 
 enum SiteCatalog {
     static let all: [SiteDef] = [
@@ -170,18 +154,23 @@ private struct PendingSiteAction: Identifiable {
 struct SitesView: View {
     @Environment(AppStore.self) private var store
     @State private var pending: PendingSiteAction?
+    @State private var showManager = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                PageHeader(title: "站点", subtitle: subtitle, isRefreshing: store.isRefreshing) {
-                    Task { await store.refreshAll() }
+                HStack(alignment: .center, spacing: 10) {
+                    PageTitle(title: "站点", subtitle: subtitle)
+                    manageButton
+                    RefreshButton(isRefreshing: store.isRefreshing) {
+                        Task { await store.refreshAll() }
+                    }
                 }
                 if store.isDemoActive {
                     DemoBanner()
                 }
                 LazyVStack(spacing: 12) {
-                    ForEach(SiteCatalog.all) { site in
+                    ForEach(store.sites) { site in
                         SiteCard(site: site) { action, service in
                             if action == .stop || action == .restart {
                                 pending = PendingSiteAction(site: site, action: action, service: service)
@@ -200,6 +189,10 @@ struct SitesView: View {
         }
         .scrollIndicators(.hidden)
         .refreshable { await store.refreshAll() }
+        .sheet(isPresented: $showManager) {
+            SiteManagerView()
+                .environment(store)
+        }
         .confirmationDialog(
             pending.map { "确认\($0.action.label)「\($0.site.title)」？" } ?? "",
             isPresented: Binding(
@@ -219,12 +212,27 @@ struct SitesView: View {
         }
     }
 
+    private var manageButton: some View {
+        Button {
+            showManager = true
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(.primary)
+                .frame(width: 40, height: 40)
+                .glassCard(radius: 20, interactive: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("管理站点")
+    }
+
     private var subtitle: String {
-        let states = SiteCatalog.all.map { state(for: $0) }
+        let list = store.sites
+        let states = list.map { state(for: $0) }
         let online = states.filter { $0 == .online }.count
         let maint = states.filter { $0 == .maintenance }.count
         let bad = states.filter { $0 == .error || $0 == .offline }.count
-        return "共 \(SiteCatalog.all.count) 个站点 · 在线 \(online) · 维护 \(maint) · 异常 \(bad)"
+        return "共 \(list.count) 个站点 · 在线 \(online) · 维护 \(maint) · 异常 \(bad)"
     }
 
     private func state(for site: SiteDef) -> SiteState {

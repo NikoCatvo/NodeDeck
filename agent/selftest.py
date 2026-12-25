@@ -127,7 +127,15 @@ def test_http():
     print("[http]")
     token = "t" * 40
     cfg = {"node_id": "demo", "name": "演示机", "region": "测试", "public_ip": "203.0.113.9",
-           "token": token, "host": "127.0.0.1", "port": 0, "protected": ["docker:web"]}
+           "token": token, "host": "127.0.0.1", "port": 0, "protected": ["docker:web"],
+           "sites": [
+               {"id": "web", "title": "演示站", "domain": "demo.example.com", "url": "https://demo.example.com/",
+                "primary": "docker:web", "extra": ["docker:web", " pm2:bot ", ""]},
+               {"id": "web", "title": "重复 id 应被跳过"},
+               {"title": "缺 id 应被跳过"},
+               "not-an-object",
+               {"id": "readonly"},
+           ]}
     agent.AppState.cfg = cfg
     agent.AppState.token = token
     agent.docker_services = fake_docker
@@ -161,6 +169,21 @@ def test_http():
 
         st, js = req(base, "GET", "/api/v1/services", token=token)
         check("services 200", st == 200 and len(js["data"]["services"]) == 4 and js["data"]["errors"] == [])
+        sites = js["data"].get("sites")
+        check("services embeds sites", isinstance(sites, list) and len(sites) == 2, str(sites))
+        check("site normalized", bool(sites) and sites[0] == {
+            "id": "web", "title": "演示站", "domain": "demo.example.com", "url": "https://demo.example.com/",
+            "icon": "globe", "note": "", "primary": "docker:web", "extra": ["docker:web", "pm2:bot"],
+        }, str(sites[:1]))
+        check("site defaults", len(sites) == 2 and sites[1] == {
+            "id": "readonly", "title": "readonly", "domain": "", "url": "",
+            "icon": "globe", "note": "", "primary": None, "extra": [],
+        }, str(sites[1:2]))
+
+        st, js = req(base, "GET", "/api/v1/sites", token=token)
+        check("sites 200", st == 200 and js["data"]["node"]["id"] == "demo" and len(js["data"]["sites"]) == 2)
+        st, js = req(base, "GET", "/api/v1/sites")
+        check("sites 401 without token", st == 401)
 
         st, js = req(base, "GET", "/api/v1/services/pm2%3Abot", token=token)
         check("service detail", st == 200 and js["data"]["id"] == "pm2:bot")
