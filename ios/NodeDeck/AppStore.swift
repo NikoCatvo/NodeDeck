@@ -30,6 +30,13 @@ final class AppStore {
     var serversLoaded = false
     /// App 内自定义站点清单；nil = 跟随 Agent 下发的 sites 配置（无配置时回退内置 SiteCatalog）
     var customSites: [SiteDef]?
+    /// 本次打开 App 后检测到、等待用户确认是否添加的新服务 / 新站点
+    var pendingNewItems: [NewSiteCandidate] = []
+
+    // 新服务 / 新站点检测：每台节点一份「已见过」基线，持久化在本机
+    private var seenServices: [String: [String]] = [:]
+    private var seenSites: [String: [String]] = [:]
+    private var detectArmed = false
 
     private var pollTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
@@ -97,6 +104,142 @@ final class AppStore {
         defaults.removeObject(forKey: Keys.sites)
     }
 
+    // MARK: 打开 App 时检测新服务 / 新站点
+
+    /// 每次打开 App（冷启动 / 回到前台）时调用：下一次成功刷新后与已见过的基线比对，有新东西就弹窗询问
+    func armNewItemDetection() {
+        guard serversLoaded else { return }
+        detectArmed = true
+    }
+
+    /// 弹窗点「添加」：把候选追加进站点清单（转为本机自定义清单）
+    func acceptNewItems() {
+        guard !pendingNewItems.isEmpty else { return }
+        var list = sites
+        var added = 0
+        for item in pendingNewItems {
+            if !list.contains(where: { $0.id == item.site.id && $0.serverID == item.site.serverID }) {
+                list.append(item.site)
+                added += 1
+            }
+        }
+        pendingNewItems = []
+        if added > 0 {
+            saveCustomSites(list)
+            showToast("已添加 \(added) 个站点到「站点」页", isError: false)
+        }
+    }
+
+    /// 弹窗点「暂不添加」：本次不再提示（基线已更新，下次打开也不会重复问同一项）
+    func dismissNewItems() {
+        pendingNewItems = []
+    }
+
+    private func persistSeen() {
+        if let data = try? JSONEncoder().encode(seenServices) {
+            defaults.set(data, forKey: Keys.seenServices)
+        }
+        if let data = try? JSONEncoder().encode(seenSites) {
+            defaults.set(data, forKey: Keys.seenSites)
+        }
+    }
+
+    /// 在 apply() 里对每个成功连上的真实节点调用
+    private func detectNewItems(for snap: NodeSnapshot, services: [ServiceInfo]) {
+        let sid = snap.server.id
+        let svcIDs = Set(services.map { $0.id })
+        let remoteSiteIDs = Set(snap.sites.map { $0.id })
+
+        // 首次成功连上该节点（或升级后第一次）：只记录基线，不打扰
+        guard let seenSvcList = seenServices[sid], let seenSiteList = seenSites[sid] else {
+            seenServices[sid] = Array(svcIDs)
+            seenSites[sid] = Array(remoteSiteIDs)
+            persistSeen()
+            return
+        }
+        guard detectArmed else { return }
+
+        let seenSvc = Set(seenSvcList)
+        let seenSite = Set(seenSiteList)
+        let effective = sites
+        let nodeSites = effective.filter { $0.serverID == sid }
+        let existingSiteIDs = Set(nodeSites.map { $0.id })
+        var covered = Set<String>()
+        for s in nodeSites {
+            if let p = s.primaryServiceID { covered.insert(p) }
+            covered.formUnion(s.extraServiceIDs)
+        }
+
+        var found: [NewSiteCandidate] = []
+        // 新服务：实时枚举里有、从没见过、未受保护、还没被任何站点卡片引用
+        for svc in services where !seenSvc.contains(svc.id) && !svc.protected && !covered.contains(svc.id) {
+            found.append(makeServiceCandidate(server: snap.server, service: svc))
+        }
+        // 新站点：跟随服务器配置时远端站点本来就会自动出现，无需询问；只有本机自定义清单时才提示补进来
+        if customSites != nil {
+            for site in snap.sites where !seenSite.contains(site.id) && !existingSiteIDs.contains(site.id) {
+                found.append(NewSiteCandidate(
+                    id: "site|\(sid)|\(site.id)",
+                    kind: .site,
+                    serverID: sid,
+                    serverName: snap.server.name,
+                    title: site.title,
+                    detail: site.domain.isEmpty ? site.id : site.domain,
+                    site: site
+                ))
+            }
+        }
+
+        seenServices[sid] = Array(svcIDs.union(seenSvc))
+        seenSites[sid] = Array(remoteSiteIDs.union(seenSite))
+        persistSeen()
+
+        if !found.isEmpty {
+            let existing = Set(pendingNewItems.map { $0.id })
+            pendingNewItems.append(contentsOf: found.filter { !existing.contains($0.id) })
+        }
+    }
+
+    private func makeServiceCandidate(server: ServerConfig, service: ServiceInfo) -> NewSiteCandidate {
+        let base = "svc-" + service.id
+            .replacingOccurrences(of: ":", with: "-")
+            .replacingOccurrences(of: ".service", with: "")
+        var siteID = base
+        var n = 2
+        let all = sites
+        while all.contains(where: { $0.id == siteID }) {
+            siteID = "\(base)-\(n)"
+            n += 1
+        }
+        let icon: String
+        switch service.kind {
+        case "docker": icon = "shippingbox"
+        case "pm2": icon = "gearshape.2"
+        default: icon = "terminal"
+        }
+        let title = service.title.isEmpty ? service.name : service.title
+        let site = SiteDef(
+            id: siteID,
+            title: title,
+            domain: service.desc.isEmpty ? service.id : service.desc,
+            urlString: "",
+            serverID: server.id,
+            primaryServiceID: service.id,
+            extraServiceIDs: [],
+            icon: icon,
+            note: "由「打开时检测」从\(server.name)的新服务添加 · \(service.id)"
+        )
+        return NewSiteCandidate(
+            id: "svc|\(server.id)|\(service.id)",
+            kind: .service,
+            serverID: server.id,
+            serverName: server.name,
+            title: title,
+            detail: service.id,
+            site: site
+        )
+    }
+
     func server(_ id: String) -> ServerConfig? { servers.first { $0.id == id } }
 
     func snapshot(for serverID: String) -> NodeSnapshot? { snapshots[serverID] }
@@ -131,6 +274,8 @@ final class AppStore {
         if forceDemo {
             seedDemoSynchronously()
         }
+        // 每次冷启动：首轮成功刷新后检测是否有新服务 / 新站点
+        detectArmed = true
         if autoRefresh {
             startPolling()
         } else {
@@ -172,6 +317,12 @@ final class AppStore {
             customSites = decoded
         } else {
             customSites = nil
+        }
+        if let data = defaults.data(forKey: Keys.seenServices), let decoded = try? JSONDecoder().decode([String: [String]].self, from: data) {
+            seenServices = decoded
+        }
+        if let data = defaults.data(forKey: Keys.seenSites), let decoded = try? JSONDecoder().decode([String: [String]].self, from: data) {
+            seenSites = decoded
         }
         for server in servers where server.enabled {
             if snapshots[server.id] == nil {
@@ -228,6 +379,8 @@ final class AppStore {
         static let servers = "nd.servers.v1"
         static let settings = "nd.settings.v1"
         static let sites = "nd.sites.v1"
+        static let seenServices = "nd.seenServices.v1"
+        static let seenSites = "nd.seenSites.v1"
     }
 
     // MARK: 启动参数（截图 / 调试）
@@ -308,6 +461,7 @@ final class AppStore {
 
     private func apply(_ results: [String: NodeResult]) {
         let demo = forceDemo
+        var checkedAny = false
         for server in servers where server.enabled {
             guard let res = results[server.id] else { continue }
             var snap = snapshots[server.id] ?? NodeSnapshot(server: server, overview: nil, services: [], online: false, errorText: nil, latencyMs: nil, updatedAt: nil, isDemo: false)
@@ -333,6 +487,15 @@ final class AppStore {
             if snapshots[server.id] != snap {
                 snapshots[server.id] = snap
             }
+            // 真实节点成功刷新：比对基线，发现新服务 / 新站点就加入待确认列表
+            if snap.online, !snap.isDemo, let svcs = res.services {
+                detectNewItems(for: snap, services: svcs)
+                checkedAny = true
+            }
+        }
+        // 本轮只要检查过至少一个真实节点，就解除「打开时检测」的待命状态（新出现的东西留到下次打开再问）
+        if checkedAny && detectArmed {
+            detectArmed = false
         }
         for id in snapshots.keys where !servers.contains(where: { $0.id == id && $0.enabled }) {
             snapshots.removeValue(forKey: id)

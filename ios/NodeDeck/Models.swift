@@ -205,6 +205,29 @@ struct HealthPayload: Codable {
     let version: String
 }
 
+/// 打开 App 时检测到的「新服务 / 新站点」候选，确认后追加进站点清单
+struct NewSiteCandidate: Identifiable, Equatable {
+    enum Kind: String {
+        case service, site
+    }
+
+    let id: String
+    let kind: Kind
+    let serverID: String
+    let serverName: String
+    let title: String
+    let detail: String
+    /// 确认添加时写入站点清单的定义
+    let site: SiteDef
+
+    var kindLabel: String { kind == .service ? "新服务" : "新站点" }
+
+    var summaryLine: String {
+        let tail = detail.isEmpty ? "" : "（\(detail)）"
+        return "\(serverName) · \(kindLabel)：\(title)\(tail)"
+    }
+}
+
 // MARK: - 状态枚举与操作
 
 enum SvcStatus: String {

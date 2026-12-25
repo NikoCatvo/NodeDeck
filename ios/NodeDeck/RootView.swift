@@ -39,6 +39,15 @@ struct RootView: View {
             }
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.82), value: store.toast)
+        .alert(newItemsTitle, isPresented: Binding(
+            get: { !store.pendingNewItems.isEmpty },
+            set: { if !$0 { store.dismissNewItems() } }
+        )) {
+            Button("添加到站点") { store.acceptNewItems() }
+            Button("暂不添加", role: .cancel) { store.dismissNewItems() }
+        } message: {
+            Text(newItemsMessage)
+        }
         .onAppear { applyLaunchRoute() }
         .onChange(of: store.launchRoute) { _, _ in applyLaunchRoute() }
         .onChange(of: store.tab) { _, _ in path = [] }
@@ -62,6 +71,22 @@ struct RootView: View {
             get: { store.tab },
             set: { store.tab = $0 }
         )
+    }
+
+    private var newItemsTitle: String {
+        let items = store.pendingNewItems
+        let svc = items.filter { $0.kind == .service }.count
+        let site = items.count - svc
+        if svc > 0 && site > 0 { return "发现 \(svc) 个新服务、\(site) 个新站点" }
+        if svc > 0 { return "发现 \(svc) 个新服务" }
+        return "发现 \(site) 个新站点"
+    }
+
+    private var newItemsMessage: String {
+        let items = store.pendingNewItems
+        var lines = items.prefix(12).map { $0.summaryLine }.joined(separator: "\n")
+        if items.count > 12 { lines += "\n… 等共 \(items.count) 项" }
+        return lines + "\n\n添加到「站点」页后可一键开启维护 / 恢复上线。"
     }
 
     private func applyLaunchRoute() {
