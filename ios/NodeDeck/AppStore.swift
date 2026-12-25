@@ -7,7 +7,7 @@ struct NodeResult: Sendable {
     var services: [ServiceInfo]?
     var errorText: String?
     var latencyMs: Int?
-    var sites: [SiteDef]?
+    var sites: [SiteDef]? = nil
 }
 
 @MainActor
